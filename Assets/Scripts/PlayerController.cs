@@ -59,6 +59,25 @@ public class PlayerController : MonoBehaviour
     InputAction moveAction;                 // Moveアクション
     InputAction jumpAction;                 // Jumpアクション
 
+    [Header("ダッシュ：最高速度・加速力・減速力")]
+    public float dashSpeed = 6.0f;          // ダッシュ時の最高速度
+    public float dashAcceleration = 10.0f;  // ダッシュ時の加速力
+    public float brakeDeceleration = 20.0f; // ブレーキ時の減速力
+    [Header("ブレーキの硬直時間")]
+    public float brakeStunTime = 0.5f;      // ブレーキ後の硬直時間 (追加)
+    private float brakeStunTimer = 0.0f;    // ブレーキ硬直タイマー (追加)
+
+    [Header("ダッシュ開始時調整")]
+    public float dashStartDecelerationFactor = 0.5f; // ダッシュ開始時の減速係数 (通常の移動速度に対する割合、例: 0.5なら半分の速度まで減速)
+
+    private bool isDashing = false;         // ダッシュ中かどうか
+    public float currentDashSpeed = 0.0f;  // 現在のダッシュ速度（加速・減速用）
+    private float lastAxisH = 0.0f;         // 前回の水平入力方向 (ブレーキ判定用)
+    private bool wasDashing = false;        // 前のフレームでダッシュしていたか (ダッシュ開始時の減速判定用)
+
+    InputAction dashAction;                 // Dashアクションを追加
+
+
     // Submitアクションを受け取る
     void OnSubmit(InputValue value)
     {
@@ -82,6 +101,9 @@ public class PlayerController : MonoBehaviour
         PlayerInput input = GetComponent<PlayerInput>();            // PlayerInput取得
         moveAction = input.currentActionMap.FindAction("Move");     // Moveアクション取得
         jumpAction = input.currentActionMap.FindAction("Jump");     // Jumpアクション取得
+        
+        dashAction = input.currentActionMap.FindAction("Dash");     // Dashアクション取得 (追加)
+
         InputActionMap uiMap = input.actions.FindActionMap("UI");   // UIアクションマップ取得
         uiMap.Disable();                                            // UIアクションマップ無効化
 
@@ -116,14 +138,77 @@ public class PlayerController : MonoBehaviour
         {
             goJump = true; // ジャンプフラグを立てる
         }
-        axisH = moveAction.ReadValue<Vector2>().x;
 
+        //axisH = moveAction.ReadValue<Vector2>().x;
+        float currentAxisH = moveAction.ReadValue<Vector2>().x; //現在の水平方向を取得
 
-        if (axisH > 0.0f)                           // 向きの調整
+        // 硬直タイマーの更新
+        if (brakeStunTimer > 0)
+        {
+            brakeStunTimer -= Time.deltaTime;
+            currentAxisH = 0.0f; // 硬直中は入力無効
+        }
+
+        // ダッシュキーの判定
+        isDashing = dashAction.IsPressed();
+
+        // ダッシュ開始時の減速処理
+        if (isDashing && !wasDashing) // ダッシュキーを押し始めた瞬間
+        {
+            // 現在の速度を dashStartDecelerationFactor * speed まで減速させる
+            currentDashSpeed = Mathf.Min(Mathf.Abs(rbody.linearVelocity.x), speed * dashStartDecelerationFactor);
+            // 方向は維持
+            currentDashSpeed *= Mathf.Sign(rbody.linearVelocity.x);
+        }
+        else if (isDashing && currentAxisH != 0) // ダッシュ中かつ移動入力あり
+        {
+            // 加速または減速（反対方向への切り替えがない場合）
+            if (Mathf.Sign(currentAxisH) == Mathf.Sign(currentDashSpeed) || currentDashSpeed == 0)
+            {
+                currentDashSpeed = Mathf.Min(Mathf.Abs(currentDashSpeed) + dashAcceleration * Time.deltaTime, dashSpeed) * Mathf.Sign(currentAxisH);
+            }
+            else // 移動方向が逆になった場合（ブレーキ処理に委ねる）
+            {
+                // ここでは何もしないか、僅かに減速する程度にしておく
+                // ブレーキ処理が優先されるため
+            }
+        }
+        else if (!isDashing && currentDashSpeed != 0) // ダッシュをやめたら減速
+        {
+            currentDashSpeed = Mathf.MoveTowards(currentDashSpeed, 0.0f, dashAcceleration * Time.deltaTime);
+        }
+        else if (isDashing && currentAxisH == 0) // ダッシュ中にキーを離したら減速
+        {
+            currentDashSpeed = Mathf.MoveTowards(currentDashSpeed, 0.0f, dashAcceleration * Time.deltaTime);
+        }
+
+        // ブレーキ処理
+        // ダッシュ中に、現在の移動方向と逆のキーが押されたら
+        if (isDashing && lastAxisH != 0 && currentAxisH != 0 && Mathf.Sign(lastAxisH) != Mathf.Sign(currentAxisH))
+        {
+            currentDashSpeed = Mathf.MoveTowards(currentDashSpeed, 0.0f, brakeDeceleration * Time.deltaTime); // 急減速
+            if (Mathf.Abs(currentDashSpeed) < 0.1f) // ほぼ完全に止まったら
+            {
+                currentDashSpeed = 0.0f;
+                brakeStunTimer = brakeStunTime; // 硬直タイマー設定
+            }
+            axisH = 0.0f; // ブレーキ中は入力無効
+        }
+        else if (brakeStunTimer <= 0) // 硬直中でなければ入力反映
+        {
+            axisH = currentAxisH;
+        }
+        else // 硬直中
+        {
+            axisH = 0.0f;
+        }
+
+        // 向きの調整 (硬直中は動かないので、硬直後に入力があったら向く)
+        if (axisH > 0.0f && brakeStunTimer <= 0)
         {
             transform.localScale = new Vector2(1, 1);   // 右移動
         }
-        else if (axisH < 0.0f)
+        else if (axisH < 0.0f && brakeStunTimer <= 0)
         {
             transform.localScale = new Vector2(-1, 1); // 左右反転させる
         }
@@ -180,6 +265,9 @@ public class PlayerController : MonoBehaviour
             subScreen.transform.position = subpos;
         }
 
+        lastAxisH = currentAxisH; // 前回の入力を保存
+        wasDashing = isDashing;   // 前のフレームのダッシュ状態を保存
+
     }
 
     void FixedUpdate()
@@ -188,10 +276,29 @@ public class PlayerController : MonoBehaviour
         {
             return;
         }
+
+        // ダッシュ中ならcurrentDashSpeedを適用、そうでなければ通常の速度を適用
+        float actualMoveSpeed = speed;
+        if (isDashing)
+        {
+            actualMoveSpeed = Mathf.Abs(currentDashSpeed); // currentDashSpeed は方向も含むので絶対値をとる
+        }
+        else
+        {
+            // ダッシュ中でない場合は、currentDashSpeedが0に向かって減速していく間はそれを使う
+            // そうでない場合は通常のspeed
+            actualMoveSpeed = Mathf.Max(speed, Mathf.Abs(currentDashSpeed));
+            if (Mathf.Abs(currentDashSpeed) > 0.1f && !isDashing) // ダッシュ解除後の減速中
+            {
+                actualMoveSpeed = Mathf.Abs(currentDashSpeed);
+            }
+        }
+
+
         if (onGround || axisH != 0)     // 地面の上 or 速度が 0 ではない
         {
             //速度を更新する
-            rbody.linearVelocity = new Vector2(axisH * speed, rbody.linearVelocity.y);
+            rbody.linearVelocity = new Vector2(axisH * actualMoveSpeed, rbody.linearVelocity.y);
         }
         if (onGround && goJump)         // 地面の上でジャンプキーが押された
         {

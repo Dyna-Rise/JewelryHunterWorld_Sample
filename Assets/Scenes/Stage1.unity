@@ -11092,9 +11092,17 @@ PrefabInstance:
       value: 150
       objectReference: {fileID: 0}
     - target: {fileID: 606968773896317488, guid: b7af2a462b45cd9459ff8c10bd1f507b, type: 3}
+      propertyPath: dashSpeed
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 606968773896317488, guid: b7af2a462b45cd9459ff8c10bd1f507b, type: 3}
       propertyPath: subScreen
       value: 
       objectReference: {fileID: 1823930989}
+    - target: {fileID: 606968773896317488, guid: b7af2a462b45cd9459ff8c10bd1f507b, type: 3}
+      propertyPath: brakeStunTime
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 5572318263006888039, guid: b7af2a462b45cd9459ff8c10bd1f507b, type: 3}
       propertyPath: m_Name
       value: Player
