@@ -31,6 +31,7 @@ public class ResultManager : MonoBehaviour
     // シーンを読み込む
     public void Load()
     {
+        GameManager.totalScore = 0; // スコアをリセット
         SceneManager.LoadScene(sceneName);
     }
 }
